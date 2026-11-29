@@ -781,7 +781,10 @@ def _layout(title: str, body: str, request: Request | None = None) -> str:
         except Exception:
             pass
     footer_markup = footer_pages.render_footer_html(visitor_count=visitor_count)
-    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Agent Daemon catches the bug when you push to GitHub, fixes it and pushes the fix back. Python, JavaScript, TypeScript, Java and HTML."><title>{_escape(title)} · {APP_NAME}</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&amp;family=Cinzel+Decorative:wght@700&amp;display=swap"><style>{CSS}</style></head><body><header class="wrap nav"><a class="brand" href="/"><span class="brand-mark">A</span>{APP_NAME}</a><nav class="navlinks">{links}</nav></header><main class="wrap">{body}</main>{footer_markup}<script src="/assets/home.js" defer></script><script src="/assets/chat.js" defer></script></body></html>"""
+    support_api_base = os.getenv("SUPPORT_API_BASE", "https://agentdaemon.xyz").strip().rstrip("/")
+    analytics_script = f'<script>(function(){{try{{var k="ad_analytics_sid",s=sessionStorage.getItem(k);if(!s){{s=(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2,10));sessionStorage.setItem(k,s);}}fetch("{_escape(support_api_base)}/api/analytics/collect",{{method:"POST",headers:{{"Content-Type":"application/json"}},body:JSON.stringify({{sessionId:s,path:location.pathname,referrer:document.referrer||null,utmSource:new URLSearchParams(location.search).get("utm_source"),product:"incident-agent"}}),keepalive:true}}).catch(function(){{}});}}catch(e){{}}}})();</script>' if support_api_base else ''
+    chat_script = f'<script src="{_escape(support_api_base)}/support-widget.js" data-product="incident-agent" data-api-base="{_escape(support_api_base)}" defer></script>{analytics_script}' if support_api_base else '<script src="/assets/chat.js" defer></script>'
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Agent Daemon catches the bug when you push to GitHub, fixes it and pushes the fix back. Python, JavaScript, TypeScript, Java and HTML."><title>{_escape(title)} · {APP_NAME}</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&amp;family=Cinzel+Decorative:wght@700&amp;display=swap"><style>{CSS}</style></head><body><header class="wrap nav"><a class="brand" href="/"><span class="brand-mark">A</span>{APP_NAME}</a><nav class="navlinks">{links}</nav></header><main class="wrap">{body}</main>{footer_markup}<script src="/assets/home.js" defer></script>{chat_script}</body></html>"""
 
 
 def _csrf(request: Request) -> str:
@@ -798,9 +801,11 @@ def _csrf(request: Request) -> str:
 
 
 def _response(body, request=None, status="200 OK", headers=None):
+    support_api_base = os.getenv("SUPPORT_API_BASE", "https://agentdaemon.xyz").strip().rstrip("/")
+    support_src = f" {support_api_base}" if support_api_base else ""
     defaults = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store"),
                 ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "strict-origin-when-cross-origin"),
-                ("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.ytimg.com https://*.youtube.com https://i.ytimg.com https://img.youtube.com; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; child-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")]
+                ("Content-Security-Policy", f"default-src 'self'; script-src 'self' 'unsafe-inline'{support_src}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.ytimg.com https://*.youtube.com https://i.ytimg.com https://img.youtube.com; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; child-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; connect-src 'self'{support_src}; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")]
     response = Response(_layout("Agent Daemon", body, request), status, defaults + list(headers or []))
     if request and request.new_csrf_cookie:
         response.headers.append(request.new_csrf_cookie)
